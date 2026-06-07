@@ -1,59 +1,63 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# CollabFlow - Projekt- és Feladatkezelő REST API
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+A **CollabFlow** egy szerveroldali, adatbázis-alapú REST API backend webalkalmazás, amely a csapatmunkát és projektmenedzsmentet támogatja. Segítségével a szervezetek projekteket hozhatnak létre, csapattagokat rendelhetnek hozzájuk, feladatokat oszthatnak ki, valamint feladatspecifikus fájlokat tölthetnek fel és le biztonságos módon.
 
-## About Laravel
+## Főbb jellemzők
+- **Technológiai Stack:** Laravel 12.0 (PHP 8.2+), SQLite relációs adatbázis, Eloquent ORM.
+- **Hitelesítés:** Gyári Laravel Sanctum Bearer tokenes hitelesítés.
+- **Szerepkörök és Jogosultságok:** Három szintű szerepkör-kezelés (Rendszergazda, Projektvezető, Fejlesztő/Tag) finomhangolt Laravel Policy szabályokkal.
+- **Biztonságos Fájlkezelés:** Laravel Storage használatával a nem publikus helyi tárhelyen (`storage/app/attachments`), hitelesített és jogosultság-ellenőrzött letöltési végponttal.
+- **Interaktív Tesztfelület:** Egy modern, sötét tónusú Single Page React tesztkliens a böngészőben való gyors manuális teszteléshez és valós idejű hálózati kérésnaplózáshoz (API Logger).
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+---
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Dokumentációk és Teszteszközök
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+A beadandóhoz kapcsolódó összes leírás és tesztelőeszköz megtalálható a **`docs/`** mappában:
 
-## Learning Laravel
+- 📄 **Rendszerdokumentáció:** [docs/DOKUMENTACIO.md](docs/DOKUMENTACIO.md) – A választott téma részletes bemutatása, adatmodell és táblák kapcsolatai, jogosultsági mátrix, API végpontok JSON példákkal, valamint a fájlkezelés leírása.
+- 📦 **Postman Gyűjtemény:** [docs/CollabFlow.postman_collection.json](docs/CollabFlow.postman_collection.json) – Beimportálható JSON kollekció, amellyel az összes kérés egyetlen kattintással lefuttatható (Postman Collection Runner) automatikus token-mentéssel.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+---
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+## Gyors Telepítési Útmutató
 
-## Laravel Sponsors
+A futtatáshoz kövesd az alábbi egyszerű lépéseket:
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+1. **Függőségek telepítése:**
+   ```bash
+   composer install
+   ```
 
-### Premium Partners
+2. **Környezeti konfiguráció (.env):**
+   ```bash
+   copy .env.example .env
+   ```
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+3. **Üres SQLite fájl létrehozása:**
+   *Windows (PowerShell):*
+   ```powershell
+   New-Item -Path database\database.sqlite -ItemType File -Force
+   ```
 
-## Contributing
+4. **Applikációs kulcs generálása:**
+   ```bash
+   php artisan key:generate
+   ```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+5. **Adatbázis sémák és mintaadatok betöltése (Seed):**
+   ```bash
+   php artisan migrate:fresh --seed
+   ```
 
-## Code of Conduct
+6. **Szerver elindítása:**
+   ```bash
+   php artisan serve
+   ```
+   A szerver a **`http://localhost:8000`** címen válik elérhetővé, amely automatikusan átirányít a webes React tesztkliensre (`http://localhost:8000/test-client.html`).
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+---
 
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+## Rendszer Tesztelése
+- **Automatizált PHP tesztek:** `php artisan test` (22 passzoló integrációs teszteset, 54 állítással a sikeres és hibaágak ellenőrzésére).
+- **Postman Runner:** Nyisd meg a Postman-t, válaszd ki a beimportált gyűjteményt, kattints a *Run collection* lehetőségre a teljes folyamat egyidejű teszteléséhez.
