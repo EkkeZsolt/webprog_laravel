@@ -1,0 +1,1523 @@
+<!DOCTYPE html>
+<html lang="hu" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CollabFlow API - Interaktív Tesztkliens</title>
+    
+    <!-- Google Fonts (Outfit & JetBrains Mono) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Outfit', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <!-- React & ReactDOM CDN -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    
+    <!-- Babel CDN (in-browser JSX transpile) -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Lucide Icons CDN -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+
+    <!-- Custom Premium Styles -->
+    <style>
+        body {
+            background-color: #030712; /* bg-slate-950 */
+            background-image: 
+                radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.15) 0px, transparent 50%),
+                radial-gradient(at 100% 0%, rgba(139, 92, 246, 0.12) 0px, transparent 50%),
+                radial-gradient(at 50% 100%, rgba(16, 185, 129, 0.08) 0px, transparent 50%);
+            background-attachment: fixed;
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.3);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(99, 102, 241, 0.3);
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(99, 102, 241, 0.5);
+        }
+    </style>
+</head>
+<body class="text-slate-100 antialiased min-h-screen font-sans">
+
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+        // Custom React Icon component using Bootstrap Icons
+        function Icon({ name, className = '' }) {
+            const iconMap = {
+                'layers': 'bi-stack',
+                'log-out': 'bi-box-arrow-right',
+                'alert-triangle': 'bi-exclamation-triangle-fill',
+                'check-circle': 'bi-check-circle-fill',
+                'user-plus': 'bi-person-plus-fill',
+                'shield-check': 'bi-shield-check',
+                'log-in': 'bi-box-arrow-in-right',
+                'folder-kanban': 'bi-folder2-open',
+                'plus': 'bi-plus-lg',
+                'user': 'bi-person-fill',
+                'user-x': 'bi-person-x-fill',
+                'check-square': 'bi-check2-square',
+                'plus-circle': 'bi-plus-circle-fill',
+                'calendar': 'bi-calendar3',
+                'chevron-right': 'bi-chevron-right',
+                'info': 'bi-info-circle-fill',
+                'trash-2': 'bi-trash3-fill',
+                'paperclip': 'bi-paperclip',
+                'upload-cloud': 'bi-cloud-arrow-up-fill',
+                'file-text': 'bi-file-earmark-text-fill',
+                'x': 'bi-x-lg',
+                'download': 'bi-download',
+                'user-minus': 'bi-person-dash-fill',
+                'terminal': 'bi-terminal-fill',
+                'database': 'bi-database-fill',
+                'eye': 'bi-eye-fill',
+                'eye-off': 'bi-eye-slash-fill',
+                'external-link': 'bi-box-arrow-up-right',
+                'copy': 'bi-clipboard',
+                'check': 'bi-check-lg'
+            };
+            const mapped = iconMap[name] || 'bi-question-lg';
+            return <i className={`bi ${mapped} ${className}`}></i>;
+        }
+
+
+        // ==========================================
+        // DYNAMIC API CALL HELPER
+        // ==========================================
+        const API_BASE = window.location.origin + '/api/v1';
+
+        // ==========================================
+        // REACT MAIN APP COMPONENT
+        // ==========================================
+        function App() {
+            // Hitelesítési állapot
+            const [token, setToken] = useState(localStorage.getItem('collabflow_token') || '');
+            const [user, setUser] = useState(JSON.parse(localStorage.getItem('collabflow_user')) || null);
+
+            // Navigáció
+            const [activeTab, setActiveTab] = useState('projects'); // projects, admin
+            
+            // API Log állapota
+            const [apiLogs, setApiLogs] = useState([]);
+            const [showLogger, setShowLogger] = useState(true);
+
+            // Adat állapotok
+            const [projects, setProjects] = useState([]);
+            const [selectedProject, setSelectedProject] = useState(null);
+            const [projectTasks, setProjectTasks] = useState([]);
+            const [selectedTask, setSelectedTask] = useState(null);
+            const [usersList, setUsersList] = useState([]); // Admin listához
+            const [allRoles, setAllRoles] = useState([
+                { id: 1, name: 'Adminisztrátor' },
+                { id: 2, name: 'Projektvezető' },
+                { id: 3, name: 'Fejlesztő / Tag' }
+            ]);
+
+            // Form állapotok
+            const [loginEmail, setLoginEmail] = useState('admin@collabflow.com');
+            const [loginPass, setLoginPass] = useState('password123');
+            const [regName, setRegName] = useState('');
+            const [regEmail, setRegEmail] = useState('');
+            const [regPass, setRegPass] = useState('');
+            const [regConfirm, setRegConfirm] = useState('');
+            const [isRegistering, setIsRegistering] = useState(false);
+
+            // Új projekt form
+            const [newProjName, setNewProjName] = useState('');
+            const [newProjDesc, setNewProjDesc] = useState('');
+            const [showNewProjModal, setShowNewProjModal] = useState(false);
+
+            // Új csapattag form
+            const [memberEmail, setMemberEmail] = useState('');
+
+            // Új feladat form
+            const [newTaskTitle, setNewTaskTitle] = useState('');
+            const [newTaskDesc, setNewTaskDesc] = useState('');
+            const [newTaskAssignee, setNewTaskAssignee] = useState('');
+            const [newTaskDueDate, setNewTaskDueDate] = useState('');
+            const [showNewTaskModal, setShowNewTaskModal] = useState(false);
+
+            // Fájlfeltöltés állapot
+            const [uploadFile, setUploadFile] = useState(null);
+            const [uploading, setUploading] = useState(false);
+            const fileInputRef = useRef(null);
+
+            // Értesítések
+            const [notification, setNotification] = useState(null);
+
+            
+            // Globális értesítés megjelenítése
+            const showNotification = (message, type = 'success') => {
+                setNotification({ message, type });
+                setTimeout(() => setNotification(null), 4000);
+            };
+
+            // API hívás loggolóval
+            const apiFetch = async (endpoint, options = {}) => {
+                const url = `${API_BASE}${endpoint}`;
+                const headers = {
+                    'Accept': 'application/json',
+                    ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+                    ...(options.headers || {})
+                };
+
+                // Ha nem FormData, akkor beállítjuk a JSON content type-ot
+                if (!(options.body instanceof FormData) && options.body) {
+                    headers['Content-Type'] = 'application/json';
+                    options.body = JSON.stringify(options.body);
+                }
+
+                const timestamp = new Date().toLocaleTimeString();
+                const logId = Math.random().toString(36).substr(2, 9);
+
+                // Előzetes log hozzáadása
+                const reqLog = {
+                    id: logId,
+                    time: timestamp,
+                    method: options.method || 'GET',
+                    endpoint,
+                    requestHeaders: headers,
+                    requestBody: options.body instanceof FormData ? '[Multipart File Data]' : options.body,
+                    status: 'Küldés...',
+                    responseBody: null,
+                    pending: true
+                };
+
+                setApiLogs(prev => [reqLog, ...prev]);
+
+                try {
+                    const response = await fetch(url, { ...options, headers });
+                    const text = await response.text();
+                    let data = null;
+                    try {
+                        data = JSON.parse(text);
+                    } catch (e) {
+                        data = text;
+                    }
+
+                    // Log frissítése a válasszal
+                    setApiLogs(prev => prev.map(log => {
+                        if (log.id === logId) {
+                            return {
+                                ...log,
+                                status: response.status,
+                                responseBody: data,
+                                pending: false,
+                                success: response.ok
+                            };
+                        }
+                        return log;
+                    }));
+
+                    if (!response.ok) {
+                        const errMsg = data.message || 'Hiba történt a kérés során.';
+                        throw { status: response.status, data };
+                    }
+
+                    return data;
+                } catch (error) {
+                    // Ha nem hálózati hiba, hanem szerver válasz hiba
+                    if (error.status) {
+                        throw error;
+                    }
+                    
+                    // Hálózati hiba
+                    setApiLogs(prev => prev.map(log => {
+                        if (log.id === logId) {
+                            return {
+                                ...log,
+                                status: 'Hálózati Hiba',
+                                responseBody: error.message,
+                                pending: false,
+                                success: false
+                            };
+                        }
+                        return log;
+                    }));
+                    throw { status: 500, data: { message: 'Nem sikerült csatlakozni a szerverhez.' } };
+                }
+            };
+
+            // Bejelentkezés
+            const handleLogin = async (e) => {
+                e.preventDefault();
+                try {
+                    const data = await apiFetch('/auth/login', {
+                        method: 'POST',
+                        body: { email: loginEmail, password: loginPass }
+                    });
+                    setToken(data.access_token);
+                    setUser(data.user);
+                    localStorage.setItem('collabflow_token', data.access_token);
+                    localStorage.setItem('collabflow_user', JSON.stringify(data.user));
+                    showNotification('Sikeresen bejelentkeztél!');
+                } catch (err) {
+                    showNotification(err.data?.message || 'Sikertelen bejelentkezés.', 'error');
+                }
+            };
+
+            // Regisztráció
+            const handleRegister = async (e) => {
+                e.preventDefault();
+                if (regPass !== regConfirm) {
+                    showNotification('A két jelszó nem egyezik meg.', 'error');
+                    return;
+                }
+                try {
+                    const data = await apiFetch('/auth/register', {
+                        method: 'POST',
+                        body: {
+                            name: regName,
+                            email: regEmail,
+                            password: regPass,
+                            password_confirmation: regConfirm
+                        }
+                    });
+                    setToken(data.access_token);
+                    setUser(data.user);
+                    localStorage.setItem('collabflow_token', data.access_token);
+                    localStorage.setItem('collabflow_user', JSON.stringify(data.user));
+                    showNotification('Sikeres regisztráció és bejelentkezés!');
+                    setIsRegistering(false);
+                } catch (err) {
+                    const validationErrors = err.data?.errors;
+                    const errText = validationErrors ? Object.values(validationErrors).flat().join(' ') : (err.data?.message || 'Sikertelen regisztráció.');
+                    showNotification(errText, 'error');
+                }
+            };
+
+            // Kijelentkezés
+            const handleLogout = async () => {
+                try {
+                    await apiFetch('/auth/logout', { method: 'POST' });
+                } catch (e) {
+                    // Még ha a szerver hiba is, kliens oldalon kijelentkeztetünk
+                }
+                setToken('');
+                setUser(null);
+                setProjects([]);
+                setSelectedProject(null);
+                setProjectTasks([]);
+                setSelectedTask(null);
+                localStorage.removeItem('collabflow_token');
+                localStorage.removeItem('collabflow_user');
+                showNotification('Sikeresen kijelentkeztél.');
+            };
+
+            // Projektek betöltése
+            const fetchProjects = async () => {
+                if (!token) return;
+                try {
+                    const data = await apiFetch('/projects');
+                    setProjects(data.projects);
+                } catch (err) {
+                    showNotification('Nem sikerült a projektek betöltése.', 'error');
+                }
+            };
+
+            // Egy projekt kiválasztása és feladatainak betöltése
+            const handleSelectProject = async (project) => {
+                setSelectedProject(project);
+                setSelectedTask(null);
+                try {
+                    const projData = await apiFetch(`/projects/${project.id}`);
+                    setSelectedProject(projData.project);
+                    
+                    const tasksData = await apiFetch(`/projects/${project.id}/tasks`);
+                    setProjectTasks(tasksData.tasks);
+                } catch (err) {
+                    showNotification(err.data?.message || 'Nem sikerült lekérni a projekt részleteit.', 'error');
+                }
+            };
+
+            // Új projekt mentése
+            const handleCreateProject = async (e) => {
+                e.preventDefault();
+                try {
+                    const data = await apiFetch('/projects', {
+                        method: 'POST',
+                        body: { name: newProjName, description: newProjDesc }
+                    });
+                    setNewProjName('');
+                    setNewProjDesc('');
+                    setShowNewProjModal(false);
+                    showNotification('Projekt sikeresen létrehozva!');
+                    fetchProjects();
+                } catch (err) {
+                    showNotification(err.data?.message || 'Nem sikerült a projektet létrehozni.', 'error');
+                }
+            };
+
+            // Új csapattag hozzáadása
+            const handleAddMember = async (e) => {
+                e.preventDefault();
+                if (!selectedProject) return;
+                try {
+                    const data = await apiFetch(`/projects/${selectedProject.id}/members`, {
+                        method: 'POST',
+                        body: { email: memberEmail }
+                    });
+                    setMemberEmail('');
+                    showNotification(data.message);
+                    // Projekt részletek frissítése
+                    handleSelectProject(selectedProject);
+                } catch (err) {
+                    showNotification(err.data?.message || 'Nem sikerült hozzáadni a tagot.', 'error');
+                }
+            };
+
+            // Tag eltávolítása
+            const handleRemoveMember = async (memberId) => {
+                if (!selectedProject) return;
+                if (!confirm('Biztosan el akarod távolítani ezt a csapattagot a projektből?')) return;
+                try {
+                    const data = await apiFetch(`/projects/${selectedProject.id}/members/${memberId}`, {
+                        method: 'DELETE'
+                    });
+                    showNotification(data.message);
+                    handleSelectProject(selectedProject);
+                } catch (err) {
+                    showNotification(err.data?.message || 'Nem sikerült eltávolítani a tagot.', 'error');
+                }
+            };
+
+            // Új feladat létrehozása
+            const handleCreateTask = async (e) => {
+                e.preventDefault();
+                if (!selectedProject) return;
+                try {
+                    const data = await apiFetch(`/projects/${selectedProject.id}/tasks`, {
+                        method: 'POST',
+                        body: {
+                            title: newTaskTitle,
+                            description: newTaskDesc,
+                            assignee_id: newTaskAssignee ? parseInt(newTaskAssignee) : null,
+                            due_date: newTaskDueDate || null
+                        }
+                    });
+                    setNewTaskTitle('');
+                    setNewTaskDesc('');
+                    setNewTaskAssignee('');
+                    setNewTaskDueDate('');
+                    setShowNewTaskModal(false);
+                    showNotification('Feladat sikeresen hozzáadva!');
+                    // Frissítsük a feladatlistát
+                    const tasksData = await apiFetch(`/projects/${selectedProject.id}/tasks`);
+                    setProjectTasks(tasksData.tasks);
+                } catch (err) {
+                    showNotification(err.data?.message || 'Nem sikerült feladatot létrehozni.', 'error');
+                }
+            };
+
+            // Feladat törlése
+            const handleDeleteTask = async (taskId) => {
+                if (!confirm('Biztosan törölni akarod ezt a feladatot?')) return;
+                try {
+                    const data = await apiFetch(`/tasks/${taskId}`, { method: 'DELETE' });
+                    showNotification(data.message);
+                    setSelectedTask(null);
+                    // Frissítsük a feladatlistát
+                    const tasksData = await apiFetch(`/projects/${selectedProject.id}/tasks`);
+                    setProjectTasks(tasksData.tasks);
+                } catch (err) {
+                    showNotification(err.data?.message || 'Hiba a feladat törlése során.', 'error');
+                }
+            };
+
+            // Feladat státusz frissítése
+            const handleUpdateStatus = async (taskId, newStatus) => {
+                try {
+                    const data = await apiFetch(`/tasks/${taskId}/status`, {
+                        method: 'PATCH',
+                        body: { status: newStatus }
+                    });
+                    showNotification('Státusz sikeresen frissítve!');
+                    // Frissítsük a feladatokat és a kijelölt feladatot
+                    const tasksData = await apiFetch(`/projects/${selectedProject.id}/tasks`);
+                    setProjectTasks(tasksData.tasks);
+                    if (selectedTask && selectedTask.id === taskId) {
+                        setSelectedTask(prev => ({ ...prev, status: newStatus }));
+                    }
+                } catch (err) {
+                    showNotification(err.data?.message || 'Nincs jogosultságod a státusz módosítására.', 'error');
+                }
+            };
+
+            // Fájlfeltöltés indítása
+            const handleUploadAttachment = async (e) => {
+                e.preventDefault();
+                if (!selectedTask || !uploadFile) return;
+                
+                setUploading(true);
+                const formData = new FormData();
+                formData.append('file', uploadFile);
+
+                try {
+                    const data = await apiFetch(`/tasks/${selectedTask.id}/attachments`, {
+                        method: 'POST',
+                        body: formData,
+                        headers: {} // Üresen hagyjuk a fetch helpernek
+                    });
+                    setUploadFile(null);
+                    if (fileInputRef.current) fileInputRef.current.value = '';
+                    showNotification('Fájl sikeresen feltöltve!');
+                    // Frissítsük a feladat részleteit
+                    const taskDetail = await apiFetch(`/tasks/${selectedTask.id}`);
+                    setSelectedTask(taskDetail.task);
+                } catch (err) {
+                    showNotification(err.data?.message || 'Nem sikerült feltölteni a fájlt.', 'error');
+                } finally {
+                    setUploading(false);
+                }
+            };
+
+            // Fájl biztonságos letöltése (Sanctum tokennel)
+            const handleDownloadAttachment = async (file) => {
+                const timestamp = new Date().toLocaleTimeString();
+                const logId = Math.random().toString(36).substr(2, 9);
+                
+                // Hálózati hívás loggolás
+                const reqLog = {
+                    id: logId,
+                    time: timestamp,
+                    method: 'GET',
+                    endpoint: `/attachments/${file.id}/download`,
+                    requestHeaders: {
+                        'Accept': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    requestBody: null,
+                    status: 'Letöltés...',
+                    responseBody: '[Fájl bináris adatok]',
+                    pending: true,
+                    success: true
+                };
+                setApiLogs(prev => [reqLog, ...prev]);
+
+                try {
+                    const response = await fetch(`${API_BASE}/attachments/${file.id}/download`, {
+                        headers: {
+                            'Authorization': `Bearer ${token}`
+                        }
+                    });
+
+                    // Log frissítése
+                    setApiLogs(prev => prev.map(log => {
+                        if (log.id === logId) {
+                            return {
+                                ...log,
+                                status: response.status,
+                                pending: false,
+                                success: response.ok
+                            };
+                        }
+                        return log;
+                    }));
+
+                    if (!response.ok) {
+                        const text = await response.text();
+                        let data = {};
+                        try { data = JSON.parse(text); } catch (e) {}
+                        throw { status: response.status, data };
+                    }
+
+                    const blob = await response.blob();
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = file.file_name;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    window.URL.revokeObjectURL(url);
+                    
+                    showNotification('Fájl sikeresen letöltve!');
+                } catch (err) {
+                    showNotification(err.data?.message || 'Nem sikerült letölteni a fájlt.', 'error');
+                }
+            };
+
+            // Fájl törlése
+            const handleDeleteAttachment = async (attachmentId) => {
+                if (!confirm('Biztosan törölni akarod ezt a csatolt fájlt?')) return;
+                try {
+                    const data = await apiFetch(`/attachments/${attachmentId}`, { method: 'DELETE' });
+                    showNotification(data.message);
+                    // Frissítsük a feladat részleteit
+                    const taskDetail = await apiFetch(`/tasks/${selectedTask.id}`);
+                    setSelectedTask(taskDetail.task);
+                } catch (err) {
+                    showNotification(err.data?.message || 'Nem sikerült törölni a fájlt.', 'error');
+                }
+            };
+
+            // Admin panel: felhasználók betöltése
+            const fetchUsersList = async () => {
+                if (!token || user.role_slug !== 'admin') return;
+                try {
+                    const data = await apiFetch('/admin/users');
+                    setUsersList(data.users);
+                } catch (err) {
+                    showNotification('Csak adminisztrátorok tölthetik le a felhasználói listát.', 'error');
+                }
+            };
+
+            // Admin panel: szerepkör frissítése
+            const handleUpdateRole = async (userId, newRoleId) => {
+                try {
+                    const data = await apiFetch(`/admin/users/${userId}/role`, {
+                        method: 'PATCH',
+                        body: { role_id: newRoleId }
+                    });
+                    showNotification(data.message);
+                    fetchUsersList();
+                } catch (err) {
+                    showNotification(err.data?.message || 'Sikertelen szerepkör frissítés.', 'error');
+                }
+            };
+
+            // Admin panel: felhasználó törlése
+            const handleDeleteUser = async (userToDelete) => {
+                if (!confirm(`Biztosan törölni szeretnéd a(z) ${userToDelete.name} felhasználót? Minden hozzá kapcsolódó projekt, feladat és fájl törölve lesz!`)) return;
+                try {
+                    const data = await apiFetch(`/admin/users/${userToDelete.id}`, {
+                        method: 'DELETE'
+                    });
+                    showNotification(data.message);
+                    fetchUsersList();
+                } catch (err) {
+                    showNotification(err.data?.message || 'Nem sikerült a felhasználó törlése.', 'error');
+                }
+            };
+
+
+            // Bejelentkezett állapotbeli adatok betöltése
+            useEffect(() => {
+                if (token) {
+                    fetchProjects();
+                    if (user?.role_slug === 'admin') {
+                        fetchUsersList();
+                    }
+                }
+            }, [token, activeTab]);
+
+            // Logger megtisztítása
+            const clearLogs = () => setApiLogs([]);
+
+            return (
+                <div className="flex flex-col min-h-screen">
+                    {/* Felső Navigációs Sáv */}
+                    <header className="bg-slate-900/80 backdrop-blur-md border-b border-slate-800/80 sticky top-0 z-40 px-6 py-4 flex items-center justify-between">
+                        <div className="flex items-center space-x-3">
+                            <div className="bg-indigo-600 p-2 rounded-lg text-white shadow-lg shadow-indigo-600/30">
+                                <i className="bi bi-stack w-6 h-6"></i>
+                            </div>
+                            <div>
+                                <h1 className="text-xl font-bold tracking-tight bg-gradient-to-r from-white via-slate-200 to-slate-400 bg-clip-text text-transparent">CollabFlow</h1>
+                                <p className="text-xs text-indigo-400 font-medium tracking-wider uppercase">REST API Interaktív Tesztelő</p>
+                            </div>
+                        </div>
+
+                        {token && (
+                            <div className="flex items-center space-x-6">
+                                <div className="hidden md:flex flex-col text-right">
+                                    <span className="text-sm font-semibold">{user.name}</span>
+                                    <span className="text-xs text-indigo-400 font-medium px-2 py-0.5 bg-indigo-500/10 rounded-full mt-0.5 self-end">
+                                        {user.role}
+                                    </span>
+                                </div>
+                                <button 
+                                    onClick={handleLogout}
+                                    className="bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/30 px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center space-x-2"
+                                >
+                                    <i className="bi bi-box-arrow-right w-4 h-4"></i>
+                                    <span>Kijelentkezés</span>
+                                </button>
+                            </div>
+                        )}
+                    </header>
+
+                    {/* Értesítések */}
+                    {notification && (
+                        <div className={`fixed top-20 right-6 z-50 flex items-center space-x-3 px-5 py-4 rounded-xl shadow-2xl border transition-all duration-300 transform translate-y-0 scale-100 ${
+                            notification.type === 'error' 
+                                ? 'bg-rose-950/80 border-rose-800 text-rose-200 backdrop-blur-md' 
+                                : 'bg-emerald-950/80 border-emerald-800 text-emerald-200 backdrop-blur-md'
+                        }`}>
+                            <Icon name={notification.type === 'error' ? 'alert-triangle' : 'check-circle'} className="w-5 h-5 flex-shrink-0" />
+                            <span className="text-sm font-medium">{notification.message}</span>
+                        </div>
+                    )}
+
+                    {!token ? (
+                        /* BEJELENTKEZÉS / REGISZTRÁCIÓS FELÜLET */
+                        <div className="flex-grow flex items-center justify-center p-6">
+                            <div className="bg-slate-900/60 backdrop-blur-xl border border-slate-800/80 p-8 rounded-3xl shadow-2xl w-full max-w-md">
+                                <div className="text-center mb-8">
+                                    <div className="bg-indigo-500/10 w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-4 text-indigo-400 border border-indigo-500/20">
+                                        <Icon name={isRegistering ? 'user-plus' : 'shield-check'} className="w-8 h-8" />
+                                    </div>
+                                    <h2 className="text-2xl font-bold tracking-tight">{isRegistering ? 'Fiók Létrehozása' : 'Üdvözöl a CollabFlow'}</h2>
+                                    <p className="text-sm text-slate-400 mt-2">{isRegistering ? 'Regisztrálj az ingyenes kipróbáláshoz!' : 'Kérlek jelentkezz be a tesztelés megkezdéséhez.'}</p>
+                                </div>
+
+                                {isRegistering ? (
+                                    /* Regisztrációs Form */
+                                    <form onSubmit={handleRegister} className="space-y-4">
+                                        <div>
+                                            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Teljes Név</label>
+                                            <input 
+                                                type="text" 
+                                                required
+                                                value={regName}
+                                                onChange={e => setRegName(e.target.value)}
+                                                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-indigo-500 transition"
+                                                placeholder="pl. Teszt Elek"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">E-mail cím</label>
+                                            <input 
+                                                type="email" 
+                                                required
+                                                value={regEmail}
+                                                onChange={e => setRegEmail(e.target.value)}
+                                                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-indigo-500 transition"
+                                                placeholder="pl. elek@collabflow.com"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Jelszó</label>
+                                            <input 
+                                                type="password" 
+                                                required
+                                                value={regPass}
+                                                onChange={e => setRegPass(e.target.value)}
+                                                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-indigo-500 transition"
+                                                placeholder="Legalább 8 karakter"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Jelszó megerősítése</label>
+                                            <input 
+                                                type="password" 
+                                                required
+                                                value={regConfirm}
+                                                onChange={e => setRegConfirm(e.target.value)}
+                                                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-indigo-500 transition"
+                                                placeholder="Ismételd meg a jelszót"
+                                            />
+                                        </div>
+                                        <button 
+                                            type="submit"
+                                            className="w-full bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl py-3 text-sm font-semibold transition-all duration-200 hover:shadow-lg hover:shadow-indigo-600/30 flex items-center justify-center space-x-2"
+                                        >
+                                            <i className="bi bi-person-plus-fill w-4 h-4"></i>
+                                            <span>Fiók létrehozása és Belépés</span>
+                                        </button>
+                                        
+                                        <div className="text-center pt-2">
+                                            <button 
+                                                type="button" 
+                                                onClick={() => setIsRegistering(false)}
+                                                className="text-xs text-indigo-400 hover:underline"
+                                            >
+                                                Már van fiókom? Bejelentkezés
+                                            </button>
+                                        </div>
+                                    </form>
+                                ) : (
+                                    /* Bejelentkezési Form */
+                                    <form onSubmit={handleLogin} className="space-y-4">
+                                        <div>
+                                            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">E-mail cím</label>
+                                            <input 
+                                                type="email" 
+                                                required
+                                                value={loginEmail}
+                                                onChange={e => setLoginEmail(e.target.value)}
+                                                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-indigo-500 transition"
+                                                placeholder="pl. admin@collabflow.com"
+                                            />
+                                        </div>
+                                        <div>
+                                            <div className="flex justify-between mb-2">
+                                                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider">Jelszó</label>
+                                                <span className="text-[10px] text-slate-500">Minta jelszó: password123</span>
+                                            </div>
+                                            <input 
+                                                type="password" 
+                                                required
+                                                value={loginPass}
+                                                onChange={e => setLoginPass(e.target.value)}
+                                                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-indigo-500 transition"
+                                                placeholder="pl. password123"
+                                            />
+                                        </div>
+                                        
+                                        <div className="grid grid-cols-2 gap-2 pt-2">
+                                            <button 
+                                                type="button"
+                                                onClick={() => { setLoginEmail('admin@collabflow.com'); setLoginPass('password123'); }}
+                                                className="bg-slate-950/80 hover:bg-slate-900 border border-slate-800 py-2 rounded-lg text-xs transition text-indigo-400 font-medium"
+                                            >
+                                                Admin Token
+                                            </button>
+                                            <button 
+                                                type="button"
+                                                onClick={() => { setLoginEmail('member1@collabflow.com'); setLoginPass('password123'); }}
+                                                className="bg-slate-950/80 hover:bg-slate-900 border border-slate-800 py-2 rounded-lg text-xs transition text-indigo-400 font-medium"
+                                            >
+                                                Csapattag Token
+                                            </button>
+                                        </div>
+
+                                        <button 
+                                            type="submit"
+                                            className="w-full bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl py-3 text-sm font-semibold transition-all duration-200 hover:shadow-lg hover:shadow-indigo-600/30 flex items-center justify-center space-x-2"
+                                        >
+                                            <i className="bi bi-box-arrow-in-right w-4 h-4"></i>
+                                            <span>Bejelentkezés</span>
+                                        </button>
+
+                                        <div className="text-center pt-2">
+                                            <button 
+                                                type="button" 
+                                                onClick={() => setIsRegistering(true)}
+                                                className="text-xs text-indigo-400 hover:underline"
+                                            >
+                                                Nincs fiókom? Regisztráció
+                                            </button>
+                                        </div>
+                                    </form>
+                                )}
+                            </div>
+                        </div>
+                    ) : (
+                        /* AUTENTIKÁLT IRÁNYÍTÓPULT FELÜLET */
+                        <div className="flex-grow flex flex-col lg:flex-row">
+                            
+                            {/* Bal oldali menüsáv és listák */}
+                            <aside className="w-full lg:w-80 bg-slate-900/30 lg:border-r border-slate-800/80 p-6 flex flex-col space-y-6">
+                                
+                                {/* Fő navigációs fülek */}
+                                <div className="flex flex-row lg:flex-col space-x-2 lg:space-x-0 lg:space-y-2 border-b border-slate-800 pb-4 lg:border-none lg:pb-0">
+                                    <button 
+                                        onClick={() => setActiveTab('projects')}
+                                        className={`flex-1 lg:flex-none flex items-center justify-center lg:justify-start space-x-3 px-4 py-3 rounded-xl text-sm font-semibold transition ${
+                                            activeTab === 'projects' 
+                                                ? 'bg-indigo-600 text-white' 
+                                                : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100'
+                                        }`}
+                                    >
+                                        <i className="bi bi-folder2-open w-5 h-5"></i>
+                                        <span>Projektek</span>
+                                    </button>
+
+                                    {user?.role_slug === 'admin' && (
+                                        <button 
+                                            onClick={() => setActiveTab('admin')}
+                                            className={`flex-1 lg:flex-none flex items-center justify-center lg:justify-start space-x-3 px-4 py-3 rounded-xl text-sm font-semibold transition ${
+                                                activeTab === 'admin' 
+                                                    ? 'bg-indigo-600 text-white' 
+                                                    : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100'
+                                            }`}
+                                        >
+                                            <i className="bi bi-shield-check w-5 h-5"></i>
+                                            <span>Rendszergazda</span>
+                                        </button>
+                                    )}
+                                </div>
+
+                                {activeTab === 'projects' && (
+                                    <div className="flex flex-col space-y-4">
+                                        <div className="flex justify-between items-center">
+                                            <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Saját Projektek</h3>
+                                            {(user?.role_slug === 'admin' || user?.role_slug === 'manager') && (
+                                                <button 
+                                                    onClick={() => setShowNewProjModal(true)}
+                                                    className="text-indigo-400 hover:text-indigo-300 p-1 bg-indigo-500/10 rounded-lg hover:bg-indigo-500/20 border border-indigo-500/20 transition"
+                                                    title="Új projekt"
+                                                >
+                                                    <i className="bi bi-plus-lg w-4 h-4"></i>
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        {projects.length === 0 ? (
+                                            <p className="text-sm text-slate-500 italic">Nincsenek projektek.</p>
+                                        ) : (
+                                            <div className="space-y-2 overflow-y-auto max-h-[300px] lg:max-h-none">
+                                                {projects.map(proj => (
+                                                    <button
+                                                        key={proj.id}
+                                                        onClick={() => handleSelectProject(proj)}
+                                                        className={`w-full text-left p-3.5 rounded-xl border transition flex flex-col space-y-1 ${
+                                                            selectedProject?.id === proj.id
+                                                                ? 'bg-indigo-950/40 border-indigo-500/70 text-indigo-200'
+                                                                : 'bg-slate-900/40 border-slate-800/80 hover:bg-slate-900/80 hover:border-slate-700/80 text-slate-300'
+                                                        }`}
+                                                    >
+                                                        <div className="flex justify-between items-center w-full">
+                                                            <span className="font-bold text-sm truncate">{proj.name}</span>
+                                                            <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-medium ${
+                                                                proj.status === 'active' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-slate-800 text-slate-400'
+                                                            }`}>
+                                                                {proj.status === 'active' ? 'Aktív' : 'Archivált'}
+                                                            </span>
+                                                        </div>
+                                                        <span className="text-[10px] text-slate-400 font-medium truncate">
+                                                            Tulajdonos: {proj.owner?.name || 'Ismeretlen'}
+                                                        </span>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+                            </aside>
+
+                            {/* Középső Tartalmi Terület */}
+                            <main className="flex-grow p-6 lg:p-8 flex flex-col space-y-6 overflow-y-auto max-h-[calc(100vh-80px)]">
+                                
+                                {activeTab === 'projects' && (
+                                    <>
+                                        {!selectedProject ? (
+                                            <div className="flex-grow flex flex-col items-center justify-center text-center p-12">
+                                                <div className="bg-slate-900/60 p-6 rounded-3xl border border-slate-800/80 flex flex-col items-center max-w-md shadow-2xl">
+                                                    <i className="bi bi-stack w-12 h-12 text-indigo-400 mb-4 animate-pulse"></i>
+                                                    <h3 className="text-lg font-bold">Válassz ki egy projektet</h3>
+                                                    <p className="text-sm text-slate-400 mt-2">Kattints a bal oldali listában szereplő projektek egyikére, hogy megtekinthesd a feladatokat, csapattagokat és fájlokat.</p>
+                                                    
+                                                    {(user?.role_slug === 'admin' || user?.role_slug === 'manager') && (
+                                                        <button
+                                                            onClick={() => setShowNewProjModal(true)}
+                                                            className="mt-6 bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2.5 rounded-xl text-sm font-semibold transition"
+                                                        >
+                                                            Új projekt létrehozása
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            /* KIVÁLASZTOTT PROJEKT RÉSZLETEI */
+                                            <div className="space-y-6">
+                                                
+                                                {/* Projekt Kártya */}
+                                                <div className="bg-slate-900/50 backdrop-blur-md border border-slate-800/80 rounded-2xl p-6 shadow-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                                                    <div>
+                                                        <div className="flex items-center space-x-3">
+                                                            <h2 className="text-2xl font-bold">{selectedProject.name}</h2>
+                                                            <span className={`text-xs px-2.5 py-0.5 rounded-full font-semibold ${
+                                                                selectedProject.status === 'active' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-slate-800 text-slate-400'
+                                                            }`}>
+                                                                {selectedProject.status === 'active' ? 'Aktív' : 'Archivált'}
+                                                            </span>
+                                                        </div>
+                                                        <p className="text-slate-400 text-sm mt-1">{selectedProject.description || 'Nincs leírás megadva.'}</p>
+                                                        <div className="flex items-center space-x-2 text-xs text-indigo-400 font-medium mt-3">
+                                                            <i className="bi bi-person-fill w-3.5 h-3.5"></i>
+                                                            <span>Létrehozta: {selectedProject.owner?.name} ({selectedProject.owner?.email})</span>
+                                                        </div>
+                                                    </div>
+
+                                                    {/* Csapattag hozzáadása form */}
+                                                    {(user?.role_slug === 'admin' || selectedProject.owner_id === user.id) && (
+                                                        <div className="bg-slate-950/60 p-4 rounded-xl border border-slate-800/80 w-full md:w-auto">
+                                                            <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Új csapattag meghívása</h4>
+                                                            <form onSubmit={handleAddMember} className="flex space-x-2">
+                                                                <input 
+                                                                    type="email" 
+                                                                    required
+                                                                    value={memberEmail}
+                                                                    onChange={e => setMemberEmail(e.target.value)}
+                                                                    className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-indigo-500 transition w-full md:w-48"
+                                                                    placeholder="member@collabflow.com"
+                                                                />
+                                                                <button 
+                                                                    type="submit"
+                                                                    className="bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg px-3 py-1.5 text-xs font-semibold transition"
+                                                                >
+                                                                    Hozzáadás
+                                                                </button>
+                                                            </form>
+                                                        </div>
+                                                    )}
+                                                </div>
+
+                                                {/* Csapattagok listája avatarokkal */}
+                                                <div className="bg-slate-900/30 border border-slate-800/80 rounded-2xl p-5 shadow-lg">
+                                                    <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Projektben dolgozó csapattagok ({selectedProject.users?.length || 0})</h3>
+                                                    <div className="flex flex-wrap gap-3">
+                                                        {selectedProject.users?.map(member => (
+                                                            <div 
+                                                                key={member.id}
+                                                                className="bg-slate-900/60 border border-slate-800 rounded-xl px-3 py-2 flex items-center space-x-2 text-xs"
+                                                            >
+                                                                <div className="bg-indigo-500/10 text-indigo-400 w-6 h-6 rounded-full flex items-center justify-center font-bold">
+                                                                    {member.name.charAt(0)}
+                                                                </div>
+                                                                <div className="flex flex-col">
+                                                                    <span className="font-bold">{member.name}</span>
+                                                                    <span className="text-[9px] text-slate-500">{member.role?.name}</span>
+                                                                </div>
+                                                                {((user?.role_slug === 'admin' || selectedProject.owner_id === user.id) && selectedProject.owner_id !== member.id) && (
+                                                                    <button 
+                                                                        onClick={() => handleRemoveMember(member.id)}
+                                                                        className="text-rose-500 hover:text-rose-400 p-0.5 ml-2 hover:bg-rose-500/10 rounded-md transition"
+                                                                        title="Tag törlése"
+                                                                    >
+                                                                        <i className="bi bi-person-x-fill w-3.5 h-3.5"></i>
+                                                                    </button>
+                                                                )}
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                </div>
+
+                                                {/* Feladatok és Részletek Rácsos Layout */}
+                                                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                                                    
+                                                    {/* Feladatlista (8 oszlop) */}
+                                                    <div className="lg:col-span-7 bg-slate-900/30 border border-slate-800/80 rounded-2xl p-6 shadow-xl space-y-4">
+                                                        <div className="flex justify-between items-center pb-2 border-b border-slate-800">
+                                                            <h3 className="text-base font-bold flex items-center space-x-2">
+                                                                <i className="bi bi-check2-square w-5 h-5 text-indigo-400"></i>
+                                                                <span>Projekt feladatai</span>
+                                                            </h3>
+                                                            
+                                                            {/* Feladat kiírás gomb */}
+                                                            {(user?.role_slug === 'admin' || selectedProject.owner_id === user.id || (user?.role_slug === 'manager' && selectedProject.users?.some(m => m.id === user.id))) && (
+                                                                <button 
+                                                                    onClick={() => setShowNewTaskModal(true)}
+                                                                    className="bg-indigo-600/10 text-indigo-400 hover:bg-indigo-600/20 border border-indigo-500/20 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center space-x-1.5"
+                                                                >
+                                                                    <i className="bi bi-plus-circle-fill w-4 h-4"></i>
+                                                                    <span>Új feladat</span>
+                                                                </button>
+                                                            )}
+                                                        </div>
+
+                                                        {projectTasks.length === 0 ? (
+                                                            <div className="text-center py-10">
+                                                                <p className="text-sm text-slate-500 italic">Nincsenek feladatok a projektben.</p>
+                                                            </div>
+                                                        ) : (
+                                                            <div className="space-y-3">
+                                                                {projectTasks.map(task => (
+                                                                    <div 
+                                                                        key={task.id}
+                                                                        onClick={() => setSelectedTask(task)}
+                                                                        className={`p-4 rounded-xl border transition cursor-pointer flex justify-between items-center ${
+                                                                            selectedTask?.id === task.id
+                                                                                ? 'bg-slate-900/80 border-indigo-500/60'
+                                                                                : 'bg-slate-900/40 border-slate-800 hover:bg-slate-900/60'
+                                                                        }`}
+                                                                    >
+                                                                        <div className="flex flex-col space-y-1">
+                                                                            <span className="font-semibold text-sm">{task.title}</span>
+                                                                            <div className="flex items-center space-x-3 text-xs text-slate-400">
+                                                                                <span className="flex items-center space-x-1">
+                                                                                    <i className="bi bi-person-fill w-3 h-3 text-indigo-400"></i>
+                                                                                    <span>Felelős: {task.assignee?.name || 'Nincs felelős'}</span>
+                                                                                </span>
+                                                                                {task.due_date && (
+                                                                                    <span className="flex items-center space-x-1">
+                                                                                        <i className="bi bi-calendar3 w-3 h-3 text-slate-400"></i>
+                                                                                        <span>Határidő: {new Date(task.due_date).toLocaleDateString('hu-HU')}</span>
+                                                                                    </span>
+                                                                                )}
+                                                                            </div>
+                                                                        </div>
+
+                                                                        <div className="flex items-center space-x-3">
+                                                                            {/* Státusz pill */}
+                                                                            <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border ${
+                                                                                task.status === 'completed' 
+                                                                                    ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' 
+                                                                                    : task.status === 'in_progress'
+                                                                                        ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                                                                                        : 'bg-slate-800 text-slate-400 border-slate-700'
+                                                                            }`}>
+                                                                                {task.status === 'completed' ? 'Kész' : task.status === 'in_progress' ? 'Folyamatban' : 'Teendő'}
+                                                                            </span>
+                                                                            <i className="bi bi-chevron-right w-4 h-4 text-slate-500"></i>
+                                                                        </div>
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        )}
+                                                    </div>
+
+                                                    {/* Kijelölt Feladat Részletei (5 oszlop) */}
+                                                    <div className="lg:col-span-5 bg-slate-900/30 border border-slate-800/80 rounded-2xl p-6 shadow-xl">
+                                                        {!selectedTask ? (
+                                                            <div className="flex flex-col items-center justify-center text-center py-16 text-slate-500">
+                                                                <i className="bi bi-info-circle-fill w-10 h-10 mb-2"></i>
+                                                                <p className="text-sm italic">Válassz ki egy feladatot a listából a részletek és fájlok kezeléséhez.</p>
+                                                            </div>
+                                                        ) : (
+                                                            <div className="space-y-5">
+                                                                <div className="flex justify-between items-start">
+                                                                    <div>
+                                                                        <h3 className="text-lg font-bold">{selectedTask.title}</h3>
+                                                                        <span className="text-xs text-slate-400 font-medium">Feladat részletei</span>
+                                                                    </div>
+                                                                    
+                                                                    {/* Törlés gomb (Policy védi) */}
+                                                                    {(user?.role_slug === 'admin' || selectedProject.owner_id === user.id) && (
+                                                                        <button 
+                                                                            onClick={() => handleDeleteTask(selectedTask.id)}
+                                                                            className="text-rose-400 hover:text-rose-300 p-1.5 bg-rose-500/10 hover:bg-rose-500/20 rounded-lg border border-rose-500/20 transition"
+                                                                            title="Feladat törlése"
+                                                                        >
+                                                                            <i className="bi bi-trash3-fill w-4 h-4"></i>
+                                                                        </button>
+                                                                    )}
+                                                                </div>
+
+                                                                <p className="text-sm bg-slate-950/50 border border-slate-850 p-4 rounded-xl text-slate-300 whitespace-pre-line">
+                                                                    {selectedTask.description || 'Nincs leírás megadva.'}
+                                                                </p>
+
+                                                                {/* Státusz gombok (Mindenki csak jogosultsága szerint módosíthatja) */}
+                                                                <div className="space-y-2">
+                                                                    <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Státusz módosítása</h4>
+                                                                    <div className="grid grid-cols-3 gap-2">
+                                                                        <button 
+                                                                            onClick={() => handleUpdateStatus(selectedTask.id, 'todo')}
+                                                                            className={`py-2 rounded-lg text-xs font-semibold transition border ${
+                                                                                selectedTask.status === 'todo'
+                                                                                    ? 'bg-slate-800 border-slate-600 text-white'
+                                                                                    : 'bg-slate-950 border-slate-900 text-slate-400 hover:bg-slate-900'
+                                                                            }`}
+                                                                        >
+                                                                            Teendő
+                                                                        </button>
+                                                                        <button 
+                                                                            onClick={() => handleUpdateStatus(selectedTask.id, 'in_progress')}
+                                                                            className={`py-2 rounded-lg text-xs font-semibold transition border ${
+                                                                                selectedTask.status === 'in_progress'
+                                                                                    ? 'bg-amber-500/10 border-amber-500/30 text-amber-400 shadow-md'
+                                                                                    : 'bg-slate-950 border-slate-900 text-slate-400 hover:bg-slate-900'
+                                                                            }`}
+                                                                        >
+                                                                            Folyamatban
+                                                                        </button>
+                                                                        <button 
+                                                                            onClick={() => handleUpdateStatus(selectedTask.id, 'completed')}
+                                                                            className={`py-2 rounded-lg text-xs font-semibold transition border ${
+                                                                                selectedTask.status === 'completed'
+                                                                                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 shadow-md'
+                                                                                    : 'bg-slate-950 border-slate-900 text-slate-400 hover:bg-slate-900'
+                                                                            }`}
+                                                                        >
+                                                                            Kész
+                                                                        </button>
+                                                                    </div>
+                                                                </div>
+
+                                                                {/* FÁJLOK / CSATOLMÁNYOK SZECKIÓ */}
+                                                                <div className="space-y-4 pt-4 border-t border-slate-800">
+                                                                    <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-wider flex items-center space-x-1.5">
+                                                                        <i className="bi bi-paperclip w-4 h-4 text-indigo-400"></i>
+                                                                        <span>Csatolt Fájlok (Attachments)</span>
+                                                                    </h4>
+
+                                                                    {/* Fájl feltöltő form */}
+                                                                    <div className="bg-slate-950/60 p-4 rounded-xl border border-slate-800/80">
+                                                                        <form onSubmit={handleUploadAttachment} className="flex flex-col space-y-3">
+                                                                            <input 
+                                                                                type="file" 
+                                                                                required
+                                                                                ref={fileInputRef}
+                                                                                onChange={e => setUploadFile(e.target.files[0])}
+                                                                                className="w-full bg-slate-950 border border-slate-850 rounded-lg px-2 py-1.5 text-xs focus:outline-none transition file:mr-2 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-[10px] file:font-semibold file:bg-indigo-600/20 file:text-indigo-400 hover:file:bg-indigo-600/30"
+                                                                            />
+                                                                            <button
+                                                                                type="submit"
+                                                                                disabled={!uploadFile || uploading}
+                                                                                className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white rounded-lg py-2 text-xs font-semibold transition flex items-center justify-center space-x-1.5"
+                                                                            >
+                                                                                {uploading ? (
+                                                                                    <span className="animate-spin rounded-full h-3.5 w-3.5 border-b-2 border-white"></span>
+                                                                                ) : (
+                                                                                    <>
+                                                                                        <i className="bi bi-cloud-arrow-up-fill w-4 h-4"></i>
+                                                                                        <span>Biztonságos feltöltés a tárhelyre</span>
+                                                                                    </>
+                                                                                )}
+                                                                            </button>
+                                                                        </form>
+                                                                    </div>
+
+                                                                    {/* Fájlok listája */}
+                                                                    {selectedTask.attachments?.length === 0 ? (
+                                                                        <p className="text-xs text-slate-500 italic text-center py-4 bg-slate-950/30 rounded-xl border border-slate-850">Nincsenek csatolt fájlok.</p>
+                                                                    ) : (
+                                                                        <div className="space-y-2">
+                                                                            {selectedTask.attachments?.map(file => {
+                                                                                return (
+                                                                                    <div 
+                                                                                        key={file.id}
+                                                                                        className="p-3 bg-slate-950/60 rounded-xl border border-slate-850 flex flex-col space-y-2"
+                                                                                    >
+                                                                                        <div className="flex justify-between items-start">
+                                                                                            <div className="flex items-center space-x-2 text-xs">
+                                                                                                <i className="bi bi-file-earmark-text-fill w-4 h-4 text-indigo-400 flex-shrink-0"></i>
+                                                                                                <div className="flex flex-col">
+                                                                                                    <span className="font-bold break-all">{file.file_name}</span>
+                                                                                                    <span className="text-[10px] text-slate-500">
+                                                                                                        {(file.file_size / 1024).toFixed(1)} KB • Feltöltő: {file.uploaded_by?.name || 'Ismeretlen'}
+                                                                                                    </span>
+                                                                                                </div>
+                                                                                            </div>
+
+                                                                                            {/* Törlés gomb */}
+                                                                                            {(user?.role_slug === 'admin' || file.uploaded_by_id === user.id || selectedProject.owner_id === user.id) && (
+                                                                                                <button 
+                                                                                                    onClick={() => handleDeleteAttachment(file.id)}
+                                                                                                    className="text-rose-500 hover:text-rose-400 p-1 hover:bg-rose-500/10 rounded-md transition"
+                                                                                                    title="Fájl törlése"
+                                                                                                >
+                                                                                                    <i className="bi bi-x-lg w-3.5 h-3.5"></i>
+                                                                                                </button>
+                                                                                            )}
+                                                                                        </div>
+
+                                                                                        {/* Letöltés gomb */}
+                                                                                        <div className="flex flex-col space-y-2 pt-2 border-t border-slate-850">
+                                                                                            <button
+                                                                                                onClick={() => handleDownloadAttachment(file)}
+                                                                                                className="bg-emerald-600/10 text-emerald-400 hover:bg-emerald-600/20 border border-emerald-500/20 py-2 rounded-lg text-xs font-semibold transition flex items-center justify-center space-x-1.5 shadow-md hover:shadow-emerald-600/10"
+                                                                                            >
+                                                                                                <i className="bi bi-download w-3.5 h-3.5"></i>
+                                                                                                <span>Fájl Letöltése (Laravel Storage)</span>
+                                                                                            </button>
+                                                                                        </div>
+                                                                                    </div>
+                                                                                );
+                                                                            })}
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </>
+                                )}
+
+                                {activeTab === 'admin' && user?.role_slug === 'admin' && (
+                                    /* ADMINISZTRÁCIÓS FELÜLET */
+                                    <div className="space-y-6">
+                                        <div className="bg-slate-900/50 backdrop-blur-md border border-slate-800/80 rounded-2xl p-6 shadow-xl">
+                                            <h2 className="text-xl font-bold flex items-center space-x-2">
+                                                <i className="bi bi-shield-check w-6 h-6 text-indigo-400"></i>
+                                                <span>Rendszer felhasználóinak kezelése</span>
+                                            </h2>
+                                            <p className="text-slate-400 text-sm mt-1">Ezen a felületen kizárólag Rendszergazda szerepkörrel tudod módosítani a felhasználók globális jogosultságait.</p>
+                                        </div>
+
+                                        <div className="bg-slate-900/30 border border-slate-800/80 rounded-2xl overflow-hidden shadow-xl">
+                                            <div className="overflow-x-auto">
+                                                <table className="w-full text-left border-collapse">
+                                                    <thead>
+                                                        <tr className="bg-slate-950/60 border-b border-slate-800/80 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                                                            <th className="px-6 py-4">Felhasználó</th>
+                                                            <th className="px-6 py-4">E-mail cím</th>
+                                                            <th className="px-6 py-4">Jelenlegi szerepkör</th>
+                                                            <th className="px-6 py-4 text-center">Szerepkör módosítása</th>
+                                                            <th className="px-6 py-4 text-right">Műveletek</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody className="divide-y divide-slate-800/50 text-sm">
+                                                        {usersList.map(u => (
+                                                            <tr key={u.id} className="hover:bg-slate-900/20 transition">
+                                                                <td className="px-6 py-4 font-semibold">{u.name} {u.id === user.id && <span className="text-[10px] text-indigo-400 font-medium ml-2 px-2 py-0.5 bg-indigo-500/10 rounded-full">Saját profil</span>}</td>
+                                                                <td className="px-6 py-4 text-slate-400">{u.email}</td>
+                                                                <td className="px-6 py-4">
+                                                                    <span className="text-xs px-2.5 py-1 rounded-full font-semibold bg-indigo-500/10 text-indigo-400">
+                                                                        {u.role?.name}
+                                                                    </span>
+                                                                </td>
+                                                                <td className="px-6 py-4 text-center">
+                                                                    <select
+                                                                        disabled={u.id === user.id}
+                                                                        value={u.role_id}
+                                                                        onChange={e => handleUpdateRole(u.id, parseInt(e.target.value))}
+                                                                        className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs focus:outline-none transition disabled:opacity-50 text-slate-200"
+                                                                    >
+                                                                        {allRoles.map(role => (
+                                                                            <option key={role.id} value={role.id}>{role.name}</option>
+                                                                        ))}
+                                                                    </select>
+                                                                </td>
+                                                                <td className="px-6 py-4 text-right">
+                                                                    <button
+                                                                        disabled={u.id === user.id}
+                                                                        onClick={() => handleDeleteUser(u)}
+                                                                        className="bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/30 px-3 py-1.5 rounded-lg text-xs font-semibold transition disabled:opacity-50 flex items-center space-x-1.5 ml-auto"
+                                                                    >
+                                                                        <i className="bi bi-person-dash-fill w-3.5 h-3.5"></i>
+                                                                        <span>Törlés</span>
+                                                                    </button>
+                                                                </td>
+                                                            </tr>
+                                                        ))}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+                            </main>
+
+                            {/* JOBB OLDALI VALÓS IDEJŰ API LOGGER */}
+                            {showLogger && (
+                                <aside className="w-full lg:w-96 bg-slate-900/60 lg:border-l border-slate-800/80 p-6 flex flex-col space-y-4 flex-shrink-0">
+                                    <div className="flex justify-between items-center pb-2 border-b border-slate-800">
+                                        <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wider flex items-center space-x-1.5">
+                                            <i className="bi bi-terminal-fill w-4 h-4 text-indigo-400"></i>
+                                            <span>Valós Idejű API Logger</span>
+                                        </h3>
+                                        <button 
+                                            onClick={clearLogs}
+                                            className="text-[10px] text-slate-500 hover:text-indigo-400 transition"
+                                        >
+                                            Napló törlése
+                                        </button>
+                                    </div>
+
+                                    {apiLogs.length === 0 ? (
+                                        <div className="flex-grow flex flex-col items-center justify-center text-center p-6 text-slate-500 space-y-2">
+                                            <i className="bi bi-database-fill w-8 h-8 opacity-40"></i>
+                                            <p className="text-xs italic">Nincs még rögzített hálózati kérés. Hajts végre egy műveletet a felületen!</p>
+                                        </div>
+                                    ) : (
+                                        <div className="flex-grow overflow-y-auto space-y-3 pr-1 max-h-[400px] lg:max-h-none">
+                                            {apiLogs.map(log => (
+                                                <div 
+                                                    key={log.id} 
+                                                    className="bg-slate-950 rounded-xl border border-slate-850 p-3 flex flex-col space-y-2 text-xs font-mono"
+                                                >
+                                                    <div className="flex justify-between items-center">
+                                                        <span className={`font-bold px-2 py-0.5 rounded ${
+                                                            log.method === 'POST' ? 'bg-indigo-500/10 text-indigo-400' :
+                                                            log.method === 'DELETE' ? 'bg-rose-500/10 text-rose-400' :
+                                                            log.method === 'PATCH' ? 'bg-amber-500/10 text-amber-400' : 'bg-blue-500/10 text-blue-400'
+                                                        }`}>
+                                                            {log.method}
+                                                        </span>
+                                                        <span className="text-[9px] text-slate-500">{log.time}</span>
+                                                    </div>
+
+                                                    <div className="break-all text-slate-300 font-semibold">{log.endpoint}</div>
+                                                    
+                                                    {log.requestBody && log.method !== 'GET' && (
+                                                        <div className="bg-slate-900/60 p-2 rounded border border-slate-850">
+                                                            <div className="text-[9px] text-slate-500 font-sans uppercase mb-1">Request Body:</div>
+                                                            <div className="text-[10px] text-slate-400 break-all">{log.requestBody}</div>
+                                                        </div>
+                                                    )}
+
+                                                    <div className="flex items-center space-x-2 pt-1 border-t border-slate-900">
+                                                        <span className="text-slate-500">Válasz kód:</span>
+                                                        <span className={`font-bold ${
+                                                            log.pending ? 'text-amber-400 animate-pulse' :
+                                                            log.success ? 'text-emerald-400' : 'text-rose-400'
+                                                        }`}>
+                                                            {log.status}
+                                                        </span>
+                                                    </div>
+
+                                                    {log.responseBody && (
+                                                        <div className="bg-slate-900/60 p-2 rounded border border-slate-850">
+                                                            <div className="text-[9px] text-slate-500 font-sans uppercase mb-1">Response JSON:</div>
+                                                            <pre className="text-[10px] text-slate-300 overflow-x-auto whitespace-pre-wrap max-h-40">
+                                                                {JSON.stringify(log.responseBody, null, 2)}
+                                                            </pre>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </aside>
+                            )}
+
+                        </div>
+                    )}
+
+                    {/* Fényezett lábléc */}
+                    <footer className="bg-slate-950/80 border-t border-slate-900 py-4 px-6 text-center text-xs text-slate-500 flex flex-col md:flex-row justify-between items-center gap-2">
+                        <span>CollabFlow API Client • Webprogramozás III beadandó</span>
+                        <div className="flex space-x-4">
+                            <span className="text-slate-400">SQLite Adatbázis aktív</span>
+                            <span className="text-indigo-400 font-semibold">Laravel Sanctum Bearer</span>
+                        </div>
+                    </footer>
+
+
+                    {/* MODALOK */}
+
+                    {/* 1. Új Projekt Létrehozása Modal */}
+                    {showNewProjModal && (
+                        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                            <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-6 w-full max-w-md shadow-2xl">
+                                <h3 className="text-lg font-bold mb-4 flex items-center space-x-2">
+                                    <i className="bi bi-plus-circle-fill w-5 h-5 text-indigo-400"></i>
+                                    <span>Új projekt indítása</span>
+                                </h3>
+                                <form onSubmit={handleCreateProject} className="space-y-4">
+                                    <div>
+                                        <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Projekt Címe</label>
+                                        <input 
+                                            type="text" 
+                                            required
+                                            value={newProjName}
+                                            onChange={e => setNewProjName(e.target.value)}
+                                            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500 transition"
+                                            placeholder="pl. Lumina LMS Weboldal"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Projekt Leírása</label>
+                                        <textarea 
+                                            value={newProjDesc}
+                                            onChange={e => setNewProjDesc(e.target.value)}
+                                            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500 transition h-24"
+                                            placeholder="Rövid összefoglaló a projekt céljairól..."
+                                        />
+                                    </div>
+                                    <div className="flex space-x-3 pt-2">
+                                        <button 
+                                            type="button"
+                                            onClick={() => setShowNewProjModal(false)}
+                                            className="flex-1 bg-slate-950 border border-slate-800 rounded-xl py-2.5 text-xs font-semibold transition text-slate-400 hover:bg-slate-900"
+                                        >
+                                            Mégse
+                                        </button>
+                                        <button 
+                                            type="submit"
+                                            className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl py-2.5 text-xs font-semibold transition"
+                                        >
+                                            Projekt mentése
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* 2. Új Feladat Kiírása Modal */}
+                    {showNewTaskModal && selectedProject && (
+                        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                            <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-6 w-full max-w-md shadow-2xl">
+                                <h3 className="text-lg font-bold mb-4 flex items-center space-x-2">
+                                    <i className="bi bi-plus-circle-fill w-5 h-5 text-indigo-400"></i>
+                                    <span>Új feladat kiírása</span>
+                                </h3>
+                                <form onSubmit={handleCreateTask} className="space-y-4">
+                                    <div>
+                                        <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Feladat Megnevezése</label>
+                                        <input 
+                                            type="text" 
+                                            required
+                                            value={newTaskTitle}
+                                            onChange={e => setNewTaskTitle(e.target.value)}
+                                            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500 transition"
+                                            placeholder="pl. Hitelesítési végpontok írása"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Leírás</label>
+                                        <textarea 
+                                            value={newTaskDesc}
+                                            onChange={e => setNewTaskDesc(e.target.value)}
+                                            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500 transition h-20"
+                                            placeholder="A feladat pontos specifikációja..."
+                                        />
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Felelős csapattag</label>
+                                            <select
+                                                value={newTaskAssignee}
+                                                onChange={e => setNewTaskAssignee(e.target.value)}
+                                                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs focus:outline-none transition text-slate-200"
+                                            >
+                                                <option value="">Nincs felelős (Üres)</option>
+                                                {selectedProject.users?.map(member => (
+                                                    <option key={member.id} value={member.id}>{member.name}</option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Határidő</label>
+                                            <input 
+                                                type="date"
+                                                value={newTaskDueDate}
+                                                onChange={e => setNewTaskDueDate(e.target.value)}
+                                                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs focus:outline-none transition text-slate-200"
+                                            />
+                                        </div>
+                                    </div>
+                                    <div className="flex space-x-3 pt-2">
+                                        <button 
+                                            type="button"
+                                            onClick={() => setShowNewTaskModal(false)}
+                                            className="flex-1 bg-slate-950 border border-slate-800 rounded-xl py-2.5 text-xs font-semibold transition text-slate-400 hover:bg-slate-900"
+                                        >
+                                            Mégse
+                                        </button>
+                                        <button 
+                                            type="submit"
+                                            className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl py-2.5 text-xs font-semibold transition"
+                                        >
+                                            Feladat mentése
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    )}
+
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
