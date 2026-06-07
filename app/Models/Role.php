@@ -15,9 +15,7 @@ class Role extends Model
         'slug',
     ];
 
-    /**
-     * Szerepkörhöz tartozó felhasználók.
-     */
+    
     public function users(): HasMany
     {
         return $this->hasMany(User::class);

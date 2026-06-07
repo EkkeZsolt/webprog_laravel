@@ -20,11 +20,7 @@ class Task extends Model
         'due_date',
     ];
 
-    /**
-     * Get the attributes that should be cast.
-     *
-     * @return array<string, string>
-     */
+    
     protected function casts(): array
     {
         return [
@@ -32,25 +28,19 @@ class Task extends Model
         ];
     }
 
-    /**
-     * A projekt, amihez a feladat tartozik.
-     */
+    
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
     }
 
-    /**
-     * A feladat felelőse (felhasználó).
-     */
+    
     public function assignee(): BelongsTo
     {
         return $this->belongsTo(User::class, 'assignee_id');
     }
 
-    /**
-     * A feladathoz csatolt fájlok (attachments).
-     */
+    
     public function attachments(): HasMany
     {
         return $this->hasMany(Attachment::class);

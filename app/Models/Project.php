@@ -19,25 +19,19 @@ class Project extends Model
         'status',
     ];
 
-    /**
-     * A projekt tulajdonosa.
-     */
+    
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_id');
     }
 
-    /**
-     * A projekthez rendelt tagok (sok-a-sokhoz pivot).
-     */
+    
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(User::class)->withTimestamps();
     }
 
-    /**
-     * A projekthez tartozó feladatok.
-     */
+    
     public function tasks(): HasMany
     {
         return $this->hasMany(Task::class);

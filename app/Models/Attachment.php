@@ -19,17 +19,13 @@ class Attachment extends Model
         'file_size',
     ];
 
-    /**
-     * A feladat, amihez a melléklet tartozik.
-     */
+    
     public function task(): BelongsTo
     {
         return $this->belongsTo(Task::class);
     }
 
-    /**
-     * A felhasználó, aki a fájlt feltöltötte.
-     */
+    
     public function uploadedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'uploaded_by_id');
